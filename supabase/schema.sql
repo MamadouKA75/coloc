@@ -786,10 +786,11 @@ create policy proofs_storage_read on storage.objects for select
   using (bucket_id = 'proofs' and public.is_household_member(((storage.foldername(name))[1])::uuid));
 
 drop policy if exists proofs_storage_insert on storage.objects;
+-- Seul le dossier compte (la colonne `owner` est dépréciée par Supabase Storage)
 create policy proofs_storage_insert on storage.objects for insert
+  to authenticated
   with check (bucket_id = 'proofs'
-              and (storage.foldername(name))[1] = public.my_household_id()::text
-              and owner = auth.uid());
+              and (storage.foldername(name))[1] = public.my_household_id()::text);
 
 -- -----------------------------------------------------------------------------
 -- 8b. Vie de coloc : fêtes et discussion

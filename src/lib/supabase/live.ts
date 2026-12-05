@@ -251,8 +251,20 @@ function ok(error: { code?: string; message?: string; statusCode?: string } | nu
   throw error;
 }
 
-export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  return (await fetch(dataUrl)).blob();
+/**
+ * Photo (data URL base64 du canvas) → Blob, sans fetch : la CSP n'autorise pas `data:` en connect-src,
+ * un fetch("data:…") échouerait en production et la preuve ne partirait jamais.
+ */
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(",");
+  if (!dataUrl.startsWith("data:") || comma < 0) throw new Error("Photo illisible");
+  const head = dataUrl.slice(5, comma);
+  const mime = head.split(";")[0] || "image/jpeg";
+  const body = dataUrl.slice(comma + 1);
+  const bin = head.includes(";base64") ? atob(body) : decodeURIComponent(body);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
 }
 
 export function makeRunner(sb: SupabaseClient) {

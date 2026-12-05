@@ -37,12 +37,14 @@ export function LiveStoreProvider({ children }: { children: React.ReactNode }) {
   const queueRef = useRef<OfflineQueue | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userRef = useRef<string | null>(null);
+  /** Actions en cours d'enregistrement dans la file (avant qu'elles n'y soient comptées). */
+  const inflight = useRef(0);
 
   const reload = useCallback(async () => {
     const uid = userRef.current;
     if (!uid) return;
     // Tant que des actions locales attendent, on ne remplace pas l'état optimiste
-    if (queueRef.current && (await queueRef.current.count()) > 0) return;
+    if (inflight.current > 0 || (queueRef.current && (await queueRef.current.count()) > 0)) return;
     try {
       const t = todayISO();
       setToday(t);
@@ -131,7 +133,23 @@ export function LiveStoreProvider({ children }: { children: React.ReactNode }) {
     const me = snap.me;
     const hid = snap.householdId;
     const queue = () => queueRef.current!;
-    const send = (kind: string, payload: Record<string, unknown>, blobs?: Record<string, Blob>) => void queue().enqueue(kind, payload, blobs);
+    const send = (kind: string, payload: Record<string, unknown>, blobs?: Record<string, Blob>) => {
+      // Compté tout de suite : un rechargement (temps réel) ne doit pas effacer l'action avant son enregistrement
+      inflight.current++;
+      void queue()
+        .enqueue(kind, payload, blobs)
+        .catch((e) => setError(friendlyError(e)))
+        .finally(() => inflight.current--);
+    };
+    /** Photo → Blob ; en cas d'échec on prévient au lieu de perdre la preuve en silence. */
+    const photoBlob = (dataUrl: string) => {
+      try {
+        return dataUrlToBlob(dataUrl);
+      } catch (e) {
+        setError(friendlyError(e));
+        return null;
+      }
+    };
     /** Applique tout de suite le changement à l'écran. */
     const local = (fn: (s: LiveSnapshot) => LiveSnapshot) => setSnap((s) => (s ? fn(s) : s));
     const setState = (fn: (st: HouseholdState) => HouseholdState) => local((s) => ({ ...s, state: fn(s.state) }));
@@ -227,34 +245,34 @@ export function LiveStoreProvider({ children }: { children: React.ReactNode }) {
       submitProof: (assignmentId, photoUrl, takenAt) => {
         const proofId = crypto.randomUUID();
         const t = takenAt.toISOString();
+        const photo = photoBlob(photoUrl);
+        if (!photo) return;
         setState((st) => ({ ...st, assignments: st.assignments.map((a) => (a.id === assignmentId ? { ...a, status: "done", completedBy: me, completedAt: today, proofStatus: "pending" } : a)) }));
         local((s) => ({ ...s, proofs: [{ id: proofId, assignmentId, authorId: me, photoUrl, takenAt: t, deadline: takenAt.getTime() + 24 * 3600_000, votes: [], status: "pending" }, ...s.proofs] }));
-        void dataUrlToBlob(photoUrl).then((photo) =>
-          send("proof", { proofId, assignmentId, householdId: hid, authorId: me, takenAt: t, path: `${hid}/${proofId}.jpg` }, { photo }),
-        );
+        send("proof", { proofId, assignmentId, householdId: hid, authorId: me, takenAt: t, path: `${hid}/${proofId}.jpg` }, { photo });
       },
       submitBonus: (title, basePoints, photoUrl, takenAt) => {
         const assignmentId = crypto.randomUUID();
         const proofId = crypto.randomUUID();
         const t = takenAt.toISOString();
         const points = Math.round(basePoints * (1 + (snap.state.config?.bonusRate ?? 0.2)));
+        const photo = photoBlob(photoUrl);
+        if (!photo) return;
         const a: Assignment = { id: assignmentId, taskId: null, title, memberId: me, dueDate: today, points, status: "done", isBonus: true, completedBy: me, completedAt: today, proofStatus: "pending", assignedReason: "bonus" };
         setState((st) => ({ ...st, assignments: [...st.assignments, a] }));
         local((s) => ({ ...s, proofs: [{ id: proofId, assignmentId, authorId: me, photoUrl, takenAt: t, deadline: takenAt.getTime() + 24 * 3600_000, votes: [], status: "pending" }, ...s.proofs] }));
-        void dataUrlToBlob(photoUrl).then((photo) =>
-          send(
-            "proof",
-            {
-              proofId,
-              assignmentId,
-              householdId: hid,
-              authorId: me,
-              takenAt: t,
-              path: `${hid}/${proofId}.jpg`,
-              bonus: { id: assignmentId, household_id: hid, title, assignee_id: me, due_date: today, points, is_bonus: true, assigned_reason: "bonus" },
-            },
-            { photo },
-          ),
+        send(
+          "proof",
+          {
+            proofId,
+            assignmentId,
+            householdId: hid,
+            authorId: me,
+            takenAt: t,
+            path: `${hid}/${proofId}.jpg`,
+            bonus: { id: assignmentId, household_id: hid, title, assignee_id: me, due_date: today, points, is_bonus: true, assigned_reason: "bonus" },
+          },
+          { photo },
         );
       },
       vote: (proofId, v, extra) => {
@@ -265,8 +283,8 @@ export function LiveStoreProvider({ children }: { children: React.ReactNode }) {
           ),
         }));
         const payload = { proofId, voterId: me, vote: v, comment: extra?.comment ?? null, path: `${hid}/contest-${crypto.randomUUID()}.jpg`, photoTakenAt: extra?.photoTakenAt ?? nowIso() };
-        if (v === "contest" && extra?.photoUrl) void dataUrlToBlob(extra.photoUrl).then((photo) => send("vote", payload, { photo }));
-        else send("vote", payload);
+        const photo = v === "contest" && extra?.photoUrl ? photoBlob(extra.photoUrl) : null;
+        send("vote", payload, photo ? { photo } : undefined);
       },
       declareAbsence: (start, end, reason) => {
         // Validation et aperçu immédiats avec le moteur ; la base fait la même répartition

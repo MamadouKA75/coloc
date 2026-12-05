@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OfflineQueue } from "../offlineQueue";
-import { mapAssignment, mapEvent, mapMessage, mapNotification, mapProof, mapTask } from "./live";
+import { dataUrlToBlob, mapAssignment, mapEvent, mapMessage, mapNotification, mapProof, mapTask } from "./live";
 
 describe("conversion Supabase → app", () => {
   it("tâche hebdo et tâche ponctuelle", () => {
@@ -61,6 +61,26 @@ describe("conversion Supabase → app", () => {
     expect(n("proof_contested", { by: "u2", has_photo: true, comment: "Bof" }).message).toBe("Sam conteste ta preuve avec une photo : « Bof »");
     expect(n("task_reassigned", { title: "Verre", due_date: "2026-12-06", reason: "member_left" }).message).toContain("départ d'un coloc");
     expect(n("proof_rejected", { assignment_id: "a" }).message).toContain("« Verre »");
+  });
+});
+
+describe("photo de preuve", () => {
+  it("convertit la photo sans requête réseau (la CSP bloque fetch sur data:)", async () => {
+    const fetchSpy = globalThis.fetch;
+    globalThis.fetch = (() => {
+      throw new Error("fetch interdit");
+    }) as typeof fetch;
+    try {
+      const blob = dataUrlToBlob(`data:image/jpeg;base64,${btoa("\xff\xd8\xff\xe0JPEG")}`);
+      expect(blob.type).toBe("image/jpeg");
+      expect(Array.from(new Uint8Array(await blob.arrayBuffer())).slice(0, 3)).toEqual([0xff, 0xd8, 0xff]);
+    } finally {
+      globalThis.fetch = fetchSpy;
+    }
+  });
+
+  it("refuse une photo illisible au lieu de l'envoyer vide", () => {
+    expect(() => dataUrlToBlob("pas une photo")).toThrow("Photo illisible");
   });
 });
 

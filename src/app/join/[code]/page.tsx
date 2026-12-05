@@ -3,6 +3,7 @@
 import { friendlyError } from "@/lib/utils";
 
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -32,7 +33,16 @@ export default function JoinPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center p-6 text-center">
-      {error ? <p className="text-danger">{error}</p> : <Loader2 className="size-8 animate-spin text-primary" />}
+      {error ? (
+        <div className="max-w-sm space-y-4">
+          <p className="text-danger">{error}</p>
+          <Link href="/onboarding" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 font-medium text-primary-foreground">
+            Entrer un code à la main
+          </Link>
+        </div>
+      ) : (
+        <Loader2 className="size-8 animate-spin text-primary" />
+      )}
     </div>
   );
 }
