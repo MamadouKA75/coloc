@@ -1,26 +1,137 @@
 @import "tailwindcss";
 
+/*
+ * Système visuel « papier & encre » :
+ * fond papier chaud, encre presque noire, un seul accent signal (orange brûlé),
+ * serif éditoriale pour les titres, grotesque pour l'interface, grain léger.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f2eee5;
+  --foreground: #1a1813;
+  --card: #fbf9f4;
+  --muted: #6b665c; /* contraste AA (≥ 4,5:1) sur fond et cartes */
+  --border: #e2dccf;
+  --primary: #ff4f1a;
+  --primary-foreground: #ffffff;
+  --success: #2f7d4f;
+  --warning: #b7790a;
+  --danger: #cf3a2b;
+  --ink: #1a1813;
+  --ink-foreground: #f6f2e9;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #11100d;
+    --foreground: #f1ece1;
+    --card: #1a1915;
+    --muted: #8f897d;
+    --border: #2a2822;
+    --primary: #ff6a3d;
+    --primary-foreground: #160b06;
+    --success: #5fb380;
+    --warning: #e0a83a;
+    --danger: #f06352;
+    --ink: #f1ece1;
+    --ink-foreground: #11100d;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-instrument-serif);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  letter-spacing: -0.005em;
+}
+
+/* Grain de papier, très discret */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+  body::before {
+    mix-blend-mode: screen;
+    opacity: 0.035;
+  }
+}
+
+.font-serif {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Étiquette en petites capitales espacées */
+.eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* Focus clavier visible partout (accessibilité) */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+/* Respecte « réduire les animations » du système */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
