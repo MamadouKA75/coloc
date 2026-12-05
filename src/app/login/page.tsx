@@ -24,6 +24,7 @@ export default function LoginPage() {
   const [verifying, setVerifying] = useState(false);
   const [codeError, setCodeError] = useState("");
   const [showCode, setShowCode] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const next = typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("next") ?? "/onboarding") : "/onboarding";
   const redirectTo = typeof window !== "undefined" ? `${window.location.origin}${next}` : undefined;
 
@@ -46,7 +47,10 @@ export default function LoginPage() {
     setState("sending");
     const { error } = await getSupabase()!.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
     if (error) {
-      setError(friendlyError(error));
+      // Supabase n'envoie que quelques e-mails par heure sans serveur mail dédié
+      setError(
+        /rate limit|too many/i.test(error.message) ? "Trop d'e-mails envoyés pour l'instant. Utilise « Continuer avec Google », ou réessaie dans une heure." : friendlyError(error),
+      );
       setState("error");
     } else setState("sent");
   };
@@ -64,12 +68,38 @@ export default function LoginPage() {
     } else router.replace(next);
   };
 
-  const google = () => getSupabase()!.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+  const google = async () => {
+    setGoogleLoading(true);
+    const { error } = await getSupabase()!.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+    if (error) {
+      setError(friendlyError(error));
+      setState("error");
+      setGoogleLoading(false);
+    }
+  };
 
   return (
     <Shell>
       <CardTitle>Connexion</CardTitle>
-      <CardDescription className="mt-1">Pas de mot de passe : on t&apos;envoie un lien magique.</CardDescription>
+      <CardDescription className="mt-1">Le plus simple : ton compte Google, en un geste.</CardDescription>
+      <Button className="mt-4 h-12 w-full" onClick={google} disabled={googleLoading}>
+        {googleLoading ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <span className="flex size-6 items-center justify-center rounded-full bg-white">
+            <svg viewBox="0 0 24 24" aria-hidden className="size-4">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.1 14.7 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.7H12z"
+              />
+            </svg>
+          </span>
+        )}
+        Continuer avec Google
+      </Button>
+      <div className="my-4 flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-border" /> ou par e-mail <span className="h-px flex-1 bg-border" />
+      </div>
       {state === "sent" ? (
         <div className="mt-4 space-y-3">
           <p className="rounded-xl bg-success/10 p-3 text-sm leading-relaxed text-success">
@@ -120,24 +150,12 @@ export default function LoginPage() {
             placeholder="ton@email.fr"
             className="h-12 w-full rounded-xl border border-border bg-background px-4 outline-none focus:ring-2 focus:ring-primary/40"
           />
-          <Button type="submit" className="h-12 w-full" disabled={state === "sending"}>
+          <Button type="submit" variant="outline" className="h-12 w-full" disabled={state === "sending"}>
             {state === "sending" ? <Loader2 className="animate-spin" /> : <Mail />} Recevoir le lien
           </Button>
-          {state === "error" && <p className="text-sm text-danger">{error}</p>}
         </form>
       )}
-      <div className="my-4 flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-border" /> ou <span className="h-px flex-1 bg-border" />
-      </div>
-      <Button variant="outline" className="h-12 w-full" onClick={google}>
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path
-            fill="#EA4335"
-            d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.1 14.7 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.7H12z"
-          />
-        </svg>
-        Continuer avec Google
-      </Button>
+      {state === "error" && <p className="mt-3 text-sm text-danger">{error}</p>}
     </Shell>
   );
 }
